@@ -1,0 +1,606 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>SRT 자막 편집기</title>
+<meta name="claude:search" content="SRT 자막 파일을 열어 문장과 시간을 카드 형태로 쉽게 고치고 다시 저장하는 모바일용 자막 편집기입니다. 시간 일괄 이동, 찾아 바꾸기, 합치기, 나누기, 되돌리기를 지원합니다. Subtitle editor, SubRip editor.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#f6f5f2;--card:#fff;--ink:#1b1d24;--sub:#6b6f7b;--line:#e2e0da;--acc:#2b4fd8;--acc-ink:#fff;--time:#8a5a00;--timebg:#fbf1dc;--bad:#c62828;--badbg:#fdeaea;--lf:#9a3b00;--lb:#ffe9d9;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#14151a;--card:#1e2027;--ink:#ecedf1;--sub:#9a9eab;--line:#2f323c;--acc:#7b97ff;--acc-ink:#0f1428;--time:#f0c36a;--timebg:#3a2f16;--bad:#ff8a80;--badbg:#3d1f1f;--lf:#ffb27a;--lb:#402a1c;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#14151a;--card:#1e2027;--ink:#ecedf1;--sub:#9a9eab;--line:#2f323c;--acc:#7b97ff;--acc-ink:#0f1428;--time:#f0c36a;--timebg:#3a2f16;--bad:#ff8a80;--badbg:#3d1f1f;--lf:#ffb27a;--lb:#402a1c;color-scheme:dark}
+html{scroll-padding-top:calc(env(safe-area-inset-top,0px) + var(--sp,70px))}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,"Apple SD Gothic Neo","Noto Sans KR",system-ui,sans-serif}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);background:var(--bg);z-index:30}
+button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:var(--card);border-radius:10px;padding:8px 12px;min-height:40px}
+button:active{opacity:.7}
+button{touch-action:manipulation}
+button:disabled{opacity:.35}
+button.pri{background:var(--acc);color:var(--acc-ink);border-color:var(--acc);font-weight:600}
+header{position:sticky;top:env(safe-area-inset-top,0px);z-index:20;background:var(--bg);border-bottom:1px solid var(--line);padding:8px 12px;display:flex;align-items:center;gap:8px}
+.ttl{flex:1;min-width:0}
+.ttl b{display:block;font-size:17px}
+.ttl span{display:block;font-size:12px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+main{max-width:640px;margin:0 auto;padding:12px 12px 120px}
+.cue{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px;margin-bottom:10px;content-visibility:auto;contain-intrinsic-size:auto 190px}
+.cue.warn{border-color:var(--bad)}
+.row{display:flex;align-items:center;gap:6px}
+.no{min-width:28px;font-size:13px;color:var(--sub);font-variant-numeric:tabular-nums}
+.tm{width:0;flex:1;min-width:0;border:1px solid transparent;background:var(--timebg);color:var(--time);border-radius:8px;padding:7px 4px;text-align:center;font:600 16px ui-monospace,"SF Mono",Menlo,monospace;letter-spacing:-1px}
+.tm.bad{background:var(--badbg);color:var(--bad);border-color:var(--bad)}
+.arr{color:var(--sub)}
+.dur{font-size:12px;color:var(--sub);min-width:38px;text-align:right}
+.dur.w{color:var(--bad);font-weight:600}
+textarea.tx{display:block;width:100%;margin-top:8px;border:1px solid var(--line);background:transparent;border-radius:10px;padding:9px 10px;line-height:1.45;resize:none;overflow:hidden;min-height:44px}
+textarea.tx:focus,.tm:focus,.sheet input:focus,.sheet textarea:focus{outline:2px solid var(--acc);outline-offset:0}
+.acts{display:flex;gap:6px;margin-top:8px}
+.acts button{flex:1;font-size:13px;padding:6px 4px;min-height:36px;color:var(--sub)}
+.acts .danger{flex:0 0 auto;color:var(--bad)}
+.empty{text-align:center;padding:56px 16px}
+.empty h1{font-size:22px;margin:0 0 6px}
+.empty p{color:var(--sub);margin:0 0 22px}
+.empty button{display:block;width:100%;max-width:300px;margin:8px auto;min-height:48px}
+.scrim{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:40;display:none}
+.scrim.on{display:block}
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:50;background:var(--card);border-radius:18px 18px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom,0px));max-width:640px;margin:0 auto;display:none;max-height:85%;overflow:auto}
+.sheet.on{display:block}
+.sheet h2{font-size:17px;margin:0 0 10px}
+.sheet p{margin:0 0 10px;color:var(--sub);font-size:14px}
+.sheet input,.sheet textarea{width:100%;border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:10px;margin-bottom:10px}
+.sheet textarea{min-height:200px;font-size:14px}
+.sheet .btns{display:flex;gap:8px}
+.sheet .btns button{flex:1;min-height:46px}
+.sp{border-bottom:1px solid var(--line);padding:10px 0}
+.spt{font-size:12px;color:var(--sub)}
+.sp s{color:var(--bad)}
+.sp mark{background:var(--timebg);color:var(--time);border-radius:3px}
+.ctx{font-size:13px;color:var(--sub);margin:4px 0 8px;white-space:pre-wrap}
+.sp .btns button{min-height:38px}
+.cue.blank{border:2px dashed var(--bad);background:var(--badbg)}
+.btag{display:none;color:var(--bad);font-size:13px;font-weight:700;margin-top:8px}
+.cue.blank .btag{display:block}
+.cue.flash{outline:3px solid var(--acc);outline-offset:2px}
+#fn{cursor:pointer}
+.nudge{display:flex;gap:10px;margin-top:6px}
+.ng{flex:1;display:flex;align-items:center;justify-content:space-between;gap:4px}
+.ng span{font-size:12px;color:var(--sub)}
+.nb{width:46px;min-height:36px;padding:0;font-size:19px;line-height:1;touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.acts button{white-space:nowrap}
+.lint{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.lint:empty{display:none}
+.lint span{font-size:12px;font-weight:600;color:var(--lf);background:var(--lb);border-radius:6px;padding:2px 8px}
+#pl{display:none;position:sticky;top:calc(env(safe-area-inset-top,0px) + var(--hh,57px));z-index:19;background:var(--bg);border-bottom:1px solid var(--line);padding:6px 12px 8px}
+#pl.on{display:block}
+#vid{display:block;width:100%;max-width:640px;margin:0 auto;max-height:30vh;background:#000;border-radius:10px}
+#vmsg{display:none;max-width:640px;margin:6px auto 0;color:var(--bad);font-size:13px;line-height:1.4;white-space:pre-wrap}
+#vmsg.on{display:block}
+#cap{max-width:640px;margin:6px auto 0;min-height:2.7em;text-align:center;font-size:15px;line-height:1.35;white-space:pre-wrap}
+#pc{display:flex;gap:6px;overflow-x:auto;margin:6px auto 0;max-width:640px;padding-bottom:2px}
+#pc button{flex:0 0 auto;font-size:13px;min-height:36px;padding:6px 10px;white-space:nowrap}
+#pc button.on{background:var(--acc);color:var(--acc-ink);border-color:var(--acc)}
+.vacts{display:none;gap:6px;margin-top:8px}
+body.vid .vacts{display:flex}
+.vacts button{flex:1;font-size:13px;min-height:36px;padding:6px 4px}
+.cue.now{border-color:var(--acc);box-shadow:0 0 0 2px var(--acc)}
+#fab{position:fixed;right:12px;top:calc(env(safe-area-inset-top,0px) + 70px);z-index:25;display:none;align-items:flex-start;gap:4px}
+#fab.on{display:flex}
+#fab .c{width:50px;height:50px;border-radius:50%;padding:0;background:var(--acc);color:var(--acc-ink);border-color:var(--acc);font-size:21px;box-shadow:0 2px 10px rgba(0,0,0,.4);position:relative}
+#fab .c i{position:absolute;top:-5px;right:-5px;min-width:21px;height:21px;border-radius:11px;padding:0 5px;background:var(--ink);color:var(--bg);font:700 11px/21px -apple-system,system-ui,sans-serif}
+#fab .x{width:26px;height:26px;min-height:0;padding:0;border-radius:50%;font-size:12px;line-height:1;margin-top:-8px}
+#fl{max-height:34vh;overflow:auto;margin-bottom:10px}
+.hit{display:block;width:100%;text-align:left;margin-bottom:6px;font-size:14px;min-height:0;padding:8px 10px;white-space:pre-wrap}
+.hit span{color:var(--sub);font-size:12px;margin-right:6px}
+.hit mark{background:var(--timebg);color:var(--time);border-radius:3px}
+.menu button{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none;min-height:50px}
+.menu button:last-child{border-bottom:0}
+#toast{position:fixed;left:12px;right:12px;bottom:calc(16px + env(safe-area-inset-bottom,0px));max-width:616px;margin:0 auto;background:var(--ink);color:var(--bg);border-radius:12px;padding:11px 14px;z-index:60;display:none;align-items:center;gap:10px}
+#toast.on{display:flex}
+#toast span{flex:1;font-size:14px}
+#toast button{background:none;border:0;color:var(--bg);font-weight:700;text-decoration:underline;min-height:0;padding:0}
+</style>
+</head>
+<body>
+<header>
+  <div class="ttl"><b>SRT 편집기</b><span id="fn">파일 없음</span></div>
+  <button id="undo" disabled aria-label="되돌리기">↶</button>
+  <button id="menu" aria-label="메뉴">⋯</button>
+  <button id="save" class="pri">저장</button>
+</header>
+<section id="pl"><video id="vid" controls playsinline preload="metadata"></video><div id="vmsg"></div><div id="cap"></div>
+<div id="pc"><button data-v="b1">−1초</button><button data-v="b2">−0.1</button><button data-v="f2">+0.1</button><button data-v="f1">+1초</button><button data-v="spd">속도 1x</button><button data-v="add">＋ 여기에 자막</button><button data-v="fol" class="on">따라가기</button><button data-v="x">영상 닫기</button></div></section>
+<main id="main"></main>
+<div id="fab"><button class="c" id="fabo" aria-label="찾아 바꾸기 다시 열기">🔍<i id="fabn"></i></button><button class="x" id="fabx" aria-label="찾아 바꾸기 닫기">✕</button></div>
+<div class="scrim" id="scrim"></div>
+<div class="sheet" id="sheet"></div>
+<div id="toast"><span></span><button></button></div>
+<input type="file" id="file" hidden>
+<input type="file" id="vfile" accept="video/*,audio/*" hidden>
+<script>
+const $=s=>document.querySelector(s);
+const main=$('#main'),sheet=$('#sheet'),scrim=$('#scrim');
+let cues=[],fname='subtitle.srt',hist=[],tt;
+
+/* ---------- 시간 변환 ---------- */
+const p2=n=>String(n).padStart(2,'0');
+function fmt(ms){ms=Math.max(0,Math.round(ms));const h=Math.floor(ms/3600000),m=Math.floor(ms%3600000/60000),s=Math.floor(ms%60000/1000);return p2(h)+':'+p2(m)+':'+p2(s)+','+String(ms%1000).padStart(3,'0')}
+function parse(t){const m=/^\s*(?:(\d+):)?(\d{1,2}):(\d{1,2})(?:[.,](\d{1,3}))?\s*$/.exec(t);if(!m)return null;return (+(m[1]||0))*3600000+(+m[2])*60000+(+m[3])*1000+(m[4]?+m[4].padEnd(3,'0'):0)}
+const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+
+/* ---------- SRT 읽기/쓰기 ---------- */
+function parseSRT(txt){
+  txt=txt.replace(/^\uFEFF/,'').replace(/\r\n?/g,'\n').trim();
+  if(!txt)return[];
+  const out=[];
+  for(const blk of txt.split(/\n\s*\n/)){
+    const ls=blk.split('\n');
+    const k=ls.findIndex(l=>l.includes('-->'));
+    if(k<0)continue;
+    const [a,b]=ls[k].split('-->');
+    const s=parse(a.trim()),e=parse(b.trim().split(/\s+/)[0]);
+    if(s==null||e==null)continue;
+    out.push({s,e,t:ls.slice(k+1).join('\n')});
+  }
+  return out;
+}
+function toSRT(){return cues.map((c,i)=>(i+1)+'\n'+fmt(c.s)+' --> '+fmt(c.e)+'\n'+c.t.replace(/\n+$/,'')).join('\n\n')+'\n'}
+
+/* ---------- 상태·저장 ---------- */
+function snap(){hist.push(cues.map(c=>({s:c.s,e:c.e,t:c.t})));if(hist.length>30)hist.shift();$('#undo').disabled=false}
+function undo(){if(!hist.length)return;cues=hist.pop();$('#undo').disabled=!hist.length;render();persist()}
+/* ---------- 최근 작업 목록 ---------- */
+let curId=null;
+let WC=null;
+function readWorks(){if(WC)return WC;try{WC=JSON.parse(localStorage.getItem('srt-works')||'[]')}catch(e){WC=[]}return WC}
+function writeWorks(w){WC=w;
+  if(!w.length){try{localStorage.removeItem('srt-works')}catch(e){}return}
+  while(w.length){try{localStorage.setItem('srt-works',JSON.stringify(w));return}catch(e){w.pop()}}
+}
+function saveNow(){
+  clearTimeout(tt);
+  if(!cues.length&&!curId)return;
+  const w=readWorks().filter(x=>x.id!==curId);
+  if(!curId)curId='w'+Date.now().toString(36);
+  w.unshift({id:curId,name:fname,cues,t:Date.now()});
+  writeWorks(w.slice(0,8));
+}
+function persist(){clearTimeout(tt);tt=setTimeout(saveNow,1200)}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)saveNow()});addEventListener('pagehide',saveNow);
+function startWork(c,name){saveNow();curId=null;hist=[];$('#undo').disabled=true;cues=c;fname=name;render();saveNow()}
+function openRecent(){
+  saveNow();
+  const w=readWorks();
+  if(!w.length){show('<h2>최근 작업</h2><p>아직 저장된 작업이 없어요. 파일을 열면 자동으로 기록돼요.</p><div class="btns"><button data-m="cancel">닫기</button></div>');return}
+  const fm=t=>new Date(t).toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit'});
+  show('<h2>최근 작업</h2><p>최근 8개까지 이 기기에 자동 저장돼요.</p>'+w.map(x=>
+    '<div class="sp"><div class="spt">'+fm(x.t)+' · 자막 '+x.cues.length+'개'+(x.id===curId?' · 지금 작업 중':'')+'</div><div><b>'+esc(x.name)+'</b></div>'
+    +'<div class="btns" style="margin-top:6px"><button data-m="wDel" data-k="'+x.id+'">삭제</button>'+(x.id===curId?'':'<button class="pri" data-m="wOpen" data-k="'+x.id+'">열기</button>')+'</div></div>').join('')
+    +'<div class="btns" style="margin-top:12px"><button data-m="cancel">닫기</button></div>');
+}
+function toast(msg,label,fn){const t=$('#toast');t.querySelector('span').textContent=msg;const b=t.querySelector('button');b.textContent=label||'';b.style.display=label?'':'none';b.onclick=()=>{t.classList.remove('on');fn&&fn()};t.classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove('on'),label?5000:2200)}
+
+/* ---------- 화면 ---------- */
+function head(){const b=cues.filter(c=>!c.t.trim()).length,w=cues.filter(c=>lint(c).length).length;$('#fn').textContent=cues.length?fname+' · '+cues.length+'개'+(b?' · 빈 자막 '+b:'')+(w?' · 경고 '+w:''):'파일 없음'}
+function flash(i){const el=main.children[i];if(!el)return;el.scrollIntoView({block:'start'});el.classList.add('flash');setTimeout(()=>el.classList.remove('flash'),1800)}
+let bi=-1;
+$('#fn').onclick=()=>{
+  const idx=cues.map((c,i)=>c.t.trim()?-1:i).filter(i=>i>=0);
+  if(!idx.length){toast('빈 자막이 없어요');return}
+  const nx=idx.find(i=>i>bi);bi=nx===undefined?idx[0]:nx;flash(bi);
+};
+function card(c,i){
+  const d=c.e-c.s,nx=cues[i+1],w=d<=0||(nx&&nx.s<c.e);
+  return '<article class="cue'+(c.t.trim()?'':' blank')+(w?' warn':'')+'" data-i="'+i+'"><div class="row"><span class="no">'+(i+1)+'</span>'
+  +'<input class="tm s" value="'+fmt(c.s)+'" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="시작 시간">'
+  +'<span class="arr">→</span>'
+  +'<input class="tm e" value="'+fmt(c.e)+'" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="끝 시간">'
+  +'<span class="dur'+(w?' w':'')+'">'+(d>0?(d/1000).toFixed(1)+'초':'시간 오류')+'</span></div>'
+  +'<div class="nudge"><div class="ng"><button class="nb" data-t="s" data-d="-100" aria-label="시작 0.1초 앞으로">−</button><span>시작 0.1초</span><button class="nb" data-t="s" data-d="100" aria-label="시작 0.1초 뒤로">＋</button></div>'
+  +'<div class="ng"><button class="nb" data-t="e" data-d="-100" aria-label="끝 0.1초 앞으로">−</button><span>끝 0.1초</span><button class="nb" data-t="e" data-d="100" aria-label="끝 0.1초 뒤로">＋</button></div></div>'
+  +'<div class="btag">⚠ 빈 자막 — 내용을 입력하거나 삭제하세요</div>'
+  +'<textarea class="tx" rows="'+rowsFor(c.t)+'" placeholder="자막 내용" aria-label="자막 내용">'+esc(c.t)+'</textarea>'
+  +'<div class="lint">'+lintHtml(c)+'</div>'
+  +'<div class="vacts"><button data-a="play">▶ 이 자막 재생</button><button data-a="ss">시작=지금</button><button data-a="se">끝=지금</button></div>'
+  +'<div class="acts"><button data-a="add">＋ 아래에 추가</button><button data-a="merge">다음과 합치기</button><button data-a="del" class="danger">삭제</button></div></article>';
+}
+function render(){
+  head();nowI=-1;
+  if(!cues.length){
+    main.innerHTML='<div class="empty"><h1>자막 파일을 열어보세요</h1><p>.srt 파일을 불러와 문장과 시간을 바로 고칠 수 있어요.</p>'
+    +'<button class="pri" data-a="open">파일 열기</button><button data-a="paste">텍스트 붙여넣기</button><button data-a="new">새로 만들기</button>'+(readWorks().length?'<button data-a="recent">최근 작업</button>':'')+'</div>';
+    return;
+  }
+  capv=0;main.innerHTML=cues.map(card).join('');
+  if(vurl)syncNow(V.currentTime*1000,true);
+}
+function grow(t){t.style.height='auto';t.style.height=t.scrollHeight+2+'px'}
+let capv=0,hq=0;
+function rowsFor(t){
+  if(!capv)capv=Math.max(8,Math.floor((Math.min(innerWidth,640)-68)/16*.9));
+  let r=0;
+  for(const l of t.split('\n')){let u=0;for(const ch of l)u+=ch.charCodeAt(0)>0x2e7f?1:(ch===' '?.35:.58);r+=Math.max(1,Math.ceil(u/capv))}
+  return r;
+}
+addEventListener('resize',()=>{capv=0});
+function headSoon(){clearTimeout(hq);hq=setTimeout(head,250)}
+function renum(from){for(let k=from;k<cues.length;k++){const el=main.children[k];el.dataset.i=k;el.firstChild.firstChild.textContent=k+1}}
+function cardEl(i){const d=document.createElement('div');d.innerHTML=card(cues[i],i);return d.firstChild}
+function clearNow(){const o=main.querySelector('.now');if(o)o.classList.remove('now');nowI=-1;if(vurl)syncNow(V.currentTime*1000,true)}
+function check(a,b){
+  const n=cues.length;a=a==null?0:Math.max(0,a);b=b==null?n-1:Math.min(n-1,b);
+  for(let i=a;i<=b;i++){
+    const el=main.children[i],c=cues[i];if(!el||!c)continue;
+    const d=c.e-c.s,nx=cues[i+1],w=d<=0||(nx&&nx.s<c.e);
+    el.classList.toggle('warn',!!w);
+    const du=el.querySelector('.dur'),dt=d>0?(d/1000).toFixed(1)+'초':'시간 오류';
+    if(du.textContent!==dt)du.textContent=dt;
+    du.classList.toggle('w',!!w);
+    const ln=el.querySelector('.lint'),lh=lintHtml(c);if(ln.innerHTML!==lh)ln.innerHTML=lh;
+  }
+}
+
+/* ---------- 카드 이벤트 ---------- */
+main.addEventListener('input',e=>{
+  const t=e.target;if(!t.classList.contains('tx'))return;
+  const el=t.closest('.cue'),i=+el.dataset.i;
+  if(!t._s){t._s=1;snap()}
+  cues[i].t=t.value;grow(t);persist();
+  el.classList.toggle('blank',!t.value.trim());headSoon();
+  const ln=el.querySelector('.lint'),lh=lintHtml(cues[i]);if(ln.innerHTML!==lh)ln.innerHTML=lh;
+  if(vurl)syncNow(V.currentTime*1000,true);
+});
+main.addEventListener('focusin',e=>{if(e.target.classList.contains('tx'))grow(e.target)});
+main.addEventListener('focusout',e=>{if(e.target.classList.contains('tx'))e.target._s=0});
+main.addEventListener('change',e=>{
+  const el=e.target;if(!el.classList.contains('tm'))return;
+  const i=+el.closest('.cue').dataset.i,k=el.classList.contains('s')?'s':'e';
+  const v=parse(el.value);
+  if(v==null){el.classList.add('bad');toast('시간 형식은 00:01:23,456 처럼 입력하세요');return}
+  snap();cues[i][k]=v;el.value=fmt(v);el.classList.remove('bad');check(i-1,i+1);headSoon();persist();
+});
+main.addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.classList.contains('nb'))return;
+  const a=b.dataset.a;
+  if(a==='open')$('#file').click();
+  else if(a==='paste')openPaste();
+  else if(a==='new')startWork([{s:0,e:2000,t:''}],'subtitle.srt');
+  else if(a==='recent')openRecent()
+  else{
+    const i=+b.closest('.cue').dataset.i;
+    if(a==='add'){snap();const s=cues[i].e;cues.splice(i+1,0,{s,e:s+2000,t:''});b.closest('.cue').insertAdjacentHTML('afterend',card(cues[i+1],i+1));renum(i+2);check(i,i+1);clearNow();headSoon();persist();const t=main.children[i+1].querySelector('textarea');t.focus();t.scrollIntoView({block:'center'})}
+    else if(a==='merge'){
+      if(i>=cues.length-1){toast('마지막 자막이라 합칠 수 없어요');return}
+      snap();const n=cues[i+1];cues[i].e=Math.max(cues[i].e,n.e);cues[i].t=(cues[i].t+'\n'+n.t).replace(/^\n|\n$/g,'');cues.splice(i+1,1);main.replaceChild(cardEl(i),main.children[i]);main.children[i+1].remove();renum(i+1);check(i-1,i);clearNow();headSoon();persist();
+    }
+    else if(a==='del'){snap();cues.splice(i,1);if(!cues.length)render();else{main.children[i].remove();renum(i);check(i-1,i);clearNow()}headSoon();persist();toast(cues.length+'개 남음','되돌리기',undo)}
+    else if(a==='play'){V.currentTime=cues[i].s/1000;stopAt=cues[i].e>cues[i].s?cues[i].e:null;V.play().catch(()=>{})}
+    else if(a==='ss'||a==='se')setNow(i,a==='ss'?'s':'e')
+  }
+});
+
+/* ---------- 시간 ±0.1초 (탭 1회 = 0.1초, 길게 누르면 연속) ---------- */
+const nh={t:0,iv:0,held:false,b:null};
+function nudge(i,k,d){
+  const c=cues[i];if(!c)return;c[k]=Math.max(0,c[k]+d);
+  const inp=main.children[i].querySelector(k==='s'?'.tm.s':'.tm.e');inp.value=fmt(c[k]);inp.classList.remove('bad');
+  check(i-1,i+1);headSoon();persist();
+}
+function nstop(){clearTimeout(nh.t);clearInterval(nh.iv)}
+main.addEventListener('pointerdown',e=>{
+  const b=e.target.closest('.nb');if(!b)return;
+  nstop();nh.b=b;nh.held=false;
+  const i=+b.closest('.cue').dataset.i,k=b.dataset.t,d=+b.dataset.d;
+  nh.t=setTimeout(()=>{nh.held=true;snap();nudge(i,k,d);nh.iv=setInterval(()=>nudge(i,k,d),90)},400);
+});
+addEventListener('pointerup',e=>{
+  nstop();const b=nh.b;nh.b=null;
+  if(b&&!nh.held&&e.target.closest&&e.target.closest('.nb')===b){snap();nudge(+b.closest('.cue').dataset.i,b.dataset.t,+b.dataset.d)}
+});
+addEventListener('pointercancel',()=>{nstop();nh.b=null});
+main.addEventListener('contextmenu',e=>{if(e.target.closest('.nb'))e.preventDefault()});
+
+/* ---------- 시트(팝업) ---------- */
+function show(html){sheet.innerHTML=html;sheet.classList.add('on');scrim.classList.add('on')}
+function hide(){sheet.classList.remove('on');scrim.classList.remove('on')}
+scrim.onclick=()=>{if(sheet.classList.contains('on')&&$('#ff'))minFind();else hide()};
+let fs={f:'',r:'',e:false};
+function minFind(){fs={f:$('#ff').value,r:$('#fr').value,e:$('#fe').checked};hide();$('#fab').classList.add('on');$('#fabn').textContent=countHits(fs.f);$('#fabn').style.display=fs.f?'':'none'}
+function closeFind(){hide();$('#fab').classList.remove('on');fs={f:'',r:'',e:false}}
+function openMenu(){
+  show('<div class="menu"><button data-m="recent">최근 작업</button><button data-m="spell">맞춤법 검사 (불안정함)</button><button data-m="lint">글자 수·속도 경고</button><button data-m="open">파일 열기</button><button data-m="vid">영상 불러오기 (현재 사용 불가)</button><button data-m="paste">텍스트 붙여넣기</button><button data-m="shift">전체 시간 이동</button><button data-m="find">찾아 바꾸기 / 지우기</button><button data-m="sort">시간순 정렬</button><button data-m="copy">전체 텍스트 복사</button><button data-m="new">새로 만들기</button></div>');
+}
+sheet.addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  const m=b.dataset.m;
+  if(m==='open'){hide();$('#file').click()}
+  else if(m==='paste'){openPaste()}
+  else if(m==='shift'){openShift()}
+  else if(m==='find'){openFind()}
+  else if(m==='sort'){hide();if(!cues.length)return;snap();cues.sort((a,b)=>a.s-b.s);render();persist();toast('시간순으로 정렬했어요')}
+  else if(m==='copy'){hide();copyText(toSRT())}
+  else if(m==='new'){hide();startWork([{s:0,e:2000,t:''}],'subtitle.srt')}
+  else if(m==='cancel')hide();
+  else if(m==='doPaste'){const v=$('#pt').value,r=parseSRT(v);if(!r.length){toast('SRT 형식을 찾지 못했어요');return}hide();startWork(r,'pasted.srt')}
+  else if(m==='doShift'){
+    const sec=parseFloat($('#sh').value.replace(',','.'));
+    if(isNaN(sec)){toast('숫자로 입력하세요. 예: 1.5 또는 -2');return}
+    const from=Math.max(1,parseInt($('#sf').value)||1)-1;
+    snap();for(let i=from;i<cues.length;i++){cues[i].s=Math.max(0,cues[i].s+sec*1000);cues[i].e=Math.max(0,cues[i].e+sec*1000)}
+    hide();render();persist();toast((from+1)+'번부터 '+sec+'초 이동했어요')
+  }
+  else if(m==='doFind'||m==='doDel'){
+    const f=$('#ff').value,r=m==='doDel'?'':$('#fr').value,clean=$('#fe').checked;
+    if(!f){toast('찾을 말을 입력하세요');return}
+    if(!countHits(f)){toast('찾을 말이 없어요');return}
+    snap();let n=0,gone=0;
+    cues.forEach(c=>{const p=c.t.split(f);if(p.length>1){n+=p.length-1;c.t=p.join(r);if(!r)c.t=c.t.split('\n').map(l=>l.trim()).filter(Boolean).join('\n')}});
+    if(clean){const b=cues.length;cues=cues.filter(c=>c.t.trim());gone=b-cues.length}
+    closeFind();render();persist();
+    toast(n+'곳을 '+(r?'바꿨어요':'지웠어요')+(gone?' · 빈 자막 '+gone+'개 삭제':''),'되돌리기',undo)
+  }
+  else if(m==='copyOut')copyText($('#out').value);
+  else if(m==='go'){minFind();flash(+b.dataset.c)}
+  else if(m==='minFind')minFind();
+  else if(m==='closeFind')closeFind();
+  else if(m==='vid'){hide();$('#vfile').click()}
+  else if(m==='recent')openRecent();
+  else if(m==='lint')openLint();
+  else if(m==='goc'){hide();flash(+b.dataset.c)}
+  else if(m==='lintSave'){
+    LIM.on=$('#lkon').checked;LIM.line=Math.max(1,parseInt($('#lk1').value)||16);LIM.cps=Math.max(1,parseFloat($('#lk2').value)||12);
+    try{localStorage.setItem('srt-lim',JSON.stringify(LIM))}catch(e){}
+    check();head();openLint();toast('기준을 적용했어요');
+  }
+  else if(m==='wOpen'){
+    const x=readWorks().find(v=>v.id===b.dataset.k);if(!x)return;
+    saveNow();hist=[];$('#undo').disabled=true;curId=x.id;cues=x.cues;fname=x.name;
+    hide();render();saveNow();window.scrollTo(0,0);toast('“'+x.name+'”을 열었어요');
+  }
+  else if(m==='wDel'){
+    if(!b.dataset.c){b.dataset.c=1;b.textContent='한 번 더 누르면 삭제';return}
+    const k=b.dataset.k;writeWorks(readWorks().filter(v=>v.id!==k));
+    if(k===curId){curId=null;cues=[];hist=[];$('#undo').disabled=true;render()}
+    openRecent();
+  }
+  else if(m==='spell')openSpell();
+  else if(m==='spApp'){snap();applyF(FIND[+b.dataset.k]);render();persist();openSpell()}
+  else if(m==='spIgn'){const f=FIND[+b.dataset.k];ign.add(f.ci+'|'+f.from);openSpell()}
+  else if(m==='spAll'){
+    snap();let n=0;const g={};FIND.forEach(f=>(g[f.ci]=g[f.ci]||[]).push(f));
+    for(const ci in g){let lim=Infinity;g[ci].sort((a,b)=>b.idx-a.idx).forEach(f=>{if(f.idx+f.from.length<=lim&&applyF(f)){lim=f.idx;n++}})}
+    render();persist();openSpell();toast(n+'곳을 고쳤어요','되돌리기',undo);
+  }
+});
+function openPaste(){show('<h2>텍스트 붙여넣기</h2><p>SRT 내용을 그대로 붙여넣으세요.</p><textarea id="pt" placeholder="1&#10;00:00:01,000 --> 00:00:03,000&#10;안녕하세요"></textarea><div class="btns"><button data-m="cancel">취소</button><button class="pri" data-m="doPaste">불러오기</button></div>')}
+function openShift(){show('<h2>전체 시간 이동</h2><p>자막이 영상보다 빠르면 +, 느리면 −(마이너스)로 입력하세요. 단위는 초입니다.</p><input id="sh" placeholder="예: 1.5 또는 -2" autocapitalize="off"><input id="sf" type="number" inputmode="numeric" placeholder="몇 번 자막부터? (기본 1)"><div class="btns"><button data-m="cancel">취소</button><button class="pri" data-m="doShift">적용</button></div>')}
+function countHits(f){return f?cues.reduce((n,c)=>n+c.t.split(f).length-1,0):0}
+function updCount(){
+  const f=$('#ff').value;let h='',n=0;
+  if(f)cues.forEach((c,ci)=>{
+    let from=0,k;
+    while((k=c.t.indexOf(f,from))>=0){
+      n++;
+      if(n<=100){
+        const a=c.t.slice(Math.max(0,k-12),k).replace(/\n/g,' ↵ '),z=c.t.slice(k+f.length,k+f.length+12).replace(/\n/g,' ↵ ');
+        h+='<button class="hit" data-m="go" data-c="'+ci+'"><span>'+(ci+1)+'번</span>…'+esc(a)+'<mark>'+esc(f)+'</mark>'+esc(z)+'…</button>';
+      }
+      from=k+f.length;
+    }
+  });
+  $('#fc').textContent=f?(n?n+'곳에서 찾았어요'+(n>100?' (앞의 100곳만 표시)':'')+' · 누르면 해당 자막으로 이동':'찾을 말이 없어요'):'자막 전체에서 찾아요';
+  $('#fl').innerHTML=h;
+}
+sheet.addEventListener('input',e=>{if(e.target.id==='ff')updCount()});
+function openFind(){
+  $('#fab').classList.remove('on');
+  show('<h2>찾아 바꾸기 / 지우기</h2><p id="fc">자막 전체에서 찾아요</p><input id="ff" placeholder="찾을 말 (예: [음악])" autocapitalize="off">'
+  +'<div id="fl"></div><input id="fr" placeholder="바꿀 말 (바꿀 때만 입력)">'
+  +'<label style="display:flex;gap:8px;align-items:center;margin-bottom:12px;font-size:14px"><input id="fe" type="checkbox" style="width:auto;margin:0">지운 뒤 내용이 빈 자막은 함께 삭제</label>'
+  +'<div class="btns"><button data-m="doDel" style="color:var(--bad)">모두 지우기</button><button class="pri" data-m="doFind">모두 바꾸기</button></div>'
+  +'<div class="btns" style="margin-top:8px"><button data-m="minFind">접기</button><button data-m="closeFind">닫기</button></div>');
+  $('#ff').value=fs.f;$('#fr').value=fs.r;$('#fe').checked=fs.e;updCount();
+}
+$('#fabo').onclick=openFind;
+$('#fabx').onclick=closeFind;
+async function copyText(t){try{await navigator.clipboard.writeText(t);toast('복사했어요')}catch(e){show('<h2>복사</h2><p>아래 내용을 길게 눌러 전체 선택 후 복사하세요.</p><textarea id="out" readonly></textarea><div class="btns"><button data-m="cancel">닫기</button></div>');$('#out').value=t}}
+
+/* ---------- 글자 수 · 속도 경고 ---------- */
+const LIM={on:true,line:16,cps:12};
+try{Object.assign(LIM,JSON.parse(localStorage.getItem('srt-lim')||'{}'))}catch(e){}
+const len=t=>[...t].length;
+function lint(c){
+  if(!LIM.on||!c.t.trim())return[];
+  const w=[],mx=Math.max(...c.t.split('\n').map(l=>len(l.trim())));
+  if(mx>LIM.line)w.push('한 줄 '+mx+'자 (기준 '+LIM.line+')');
+  const d=(c.e-c.s)/1000,n=len(c.t.replace(/\n/g,'').trim());
+  if(d>0&&n/d>LIM.cps)w.push('읽기 빠름 '+(n/d).toFixed(1)+'자/초 (기준 '+LIM.cps+')');
+  return w;
+}
+function lintHtml(c){return lint(c).map(x=>'<span>⚠ '+x+'</span>').join('')}
+function openLint(){
+  const rows=cues.map((c,i)=>({c,i,w:lint(c)})).filter(x=>x.w.length);
+  show('<h2>글자 수 · 속도 경고</h2><p>한 줄이 길거나 읽는 속도가 빠른 자막 카드에 주황색 경고가 떠요. 글자 수는 공백을 포함해 세요.</p>'
+  +'<label style="display:flex;gap:8px;align-items:center;margin-bottom:10px;font-size:14px"><input id="lkon" type="checkbox" style="width:auto;margin:0"'+(LIM.on?' checked':'')+'>경고 표시 켜기</label>'
+  +'<p style="margin-bottom:4px">한 줄 최대 글자 수 (기본 16)</p><input id="lk1" type="number" inputmode="numeric" value="'+LIM.line+'">'
+  +'<p style="margin-bottom:4px">초당 최대 글자 수 (기본 12)</p><input id="lk2" type="number" inputmode="decimal" step="0.5" value="'+LIM.cps+'">'
+  +'<div class="btns"><button data-m="cancel">닫기</button><button class="pri" data-m="lintSave">기준 적용</button></div>'
+  +'<h2 style="margin-top:18px">경고 자막 '+rows.length+'개</h2>'
+  +(LIM.on?rows.slice(0,200).map(x=>'<button class="hit" data-m="goc" data-c="'+x.i+'"><span>'+(x.i+1)+'번</span>'+esc(x.c.t.replace(/\n/g,' ↵ ').slice(0,40))+'<small style="display:block;color:var(--lf);margin-top:2px">⚠ '+esc(x.w.join(' · '))+'</small></button>').join(''):'<p>경고 표시가 꺼져 있어요.</p>'));
+}
+
+/* ---------- 영상 보면서 편집 ---------- */
+const V=$('#vid'),HD=document.querySelector('header'),RATES=[1,1.25,1.5,0.75,0.5];
+let vurl=null,stopAt=null,follow=true,nowI=-1,raf=0,ri=0;
+function upSp(){const r=document.documentElement.style,on=$('#pl').classList.contains('on');r.setProperty('--hh',HD.offsetHeight+'px');r.setProperty('--sp',(HD.offsetHeight+(on?$('#pl').offsetHeight:0)+10)+'px')}
+addEventListener('resize',upSp);
+if(window.ResizeObserver){const ro=new ResizeObserver(upSp);ro.observe(HD);ro.observe($('#pl'))}
+upSp();
+function syncNow(t,ns){
+  let i=-1;
+  for(let k=0;k<cues.length;k++){if(t>=cues[k].s&&t<cues[k].e){i=k;break}}
+  const tx=i>=0?cues[i].t:'',cap=$('#cap');
+  if(cap.textContent!==tx)cap.textContent=tx;
+  if(i===nowI)return;
+  const o=main.children[nowI];if(o)o.classList.remove('now');
+  nowI=i;const n=main.children[i];
+  if(n&&cues.length){
+    n.classList.add('now');
+    const ae=document.activeElement;
+    if(follow&&!ns&&!(ae&&ae.classList&&ae.classList.contains('tx')))n.scrollIntoView({block:'start',behavior:'smooth'});
+  }
+}
+function tick(){
+  const t=V.currentTime*1000;
+  if(stopAt!=null&&t>=stopAt){V.pause();stopAt=null}
+  syncNow(t);
+  if(!V.paused)raf=requestAnimationFrame(tick);
+}
+V.addEventListener('play',()=>{cancelAnimationFrame(raf);tick()});
+V.addEventListener('pause',()=>{cancelAnimationFrame(raf);syncNow(V.currentTime*1000)});
+V.addEventListener('seeked',()=>syncNow(V.currentTime*1000));
+const MT={mp4:'video/mp4',m4v:'video/mp4',mov:'video/quicktime',webm:'video/webm',mkv:'video/x-matroska',avi:'video/x-msvideo',mp3:'audio/mpeg',m4a:'audio/mp4',wav:'audio/wav',aac:'audio/aac'};
+let vfile=null,retried=false;
+function vmsg(t){const m=$('#vmsg');m.textContent=t||'';m.classList.toggle('on',!!t)}
+V.addEventListener('loadeddata',()=>vmsg(''));
+V.addEventListener('error',()=>{
+  if(!vfile)return;
+  const c=V.error?V.error.code:0,ext=(vfile.name.split('.').pop()||'').toLowerCase();
+  if(c===4&&!retried&&!vfile.type&&MT[ext]){retried=true;URL.revokeObjectURL(vurl);vurl=URL.createObjectURL(new Blob([vfile],{type:MT[ext]}));V.src=vurl;return}
+  const why=c===4?'이 영상 형식을 열 수 없어요. 아이폰은 mp4·mov(H.264/HEVC)만 재생해요. mkv·avi·일부 webm은 mp4로 변환해야 해요. Claude 앱 미리보기 화면에서는 영상 재생이 막혀 있을 수도 있어요.':c===3?'영상 파일이 손상됐거나 코덱을 해석하지 못했어요.':c===2?'영상을 읽는 중 오류가 났어요.':'영상을 재생하지 못했어요.';
+  vmsg('⚠ '+why+'\n파일: '+vfile.name+' · 형식 '+(vfile.type||'알 수 없음')+' · 오류 코드 '+c);
+  toast('영상을 재생할 수 없어요 (코드 '+c+')');
+  const f0=vfile;
+  vcodec(f0).then(a=>{
+    if(vfile!==f0)return;
+    const bad=a.filter(k=>CB[k]),ok=a.filter(k=>CG[k]);
+    let t='\n코덱: '+(a.length?a.map(k=>CB[k]||CG[k]).join(', '):'확인하지 못했어요');
+    if(bad.length&&!ok.length)t+='\n→ 이 코덱이 원인이에요. H.264(mp4)로 변환하면 재생돼요.';
+    else if(ok.length&&!bad.length)t+='\n→ 코덱은 문제없어요. 이 화면(Claude 앱 미리보기)이 영상 재생을 막고 있을 가능성이 커요.';
+    vmsg($('#vmsg').textContent+t);
+  }).catch(()=>{});
+});
+const CB={av01:'AV1 (아이폰 대부분 재생 불가)',vp09:'VP9 (재생 불가)',mp4v:'MPEG-4 Part 2 (재생 불가일 수 있음)'},CG={avc1:'H.264 (재생 가능)',hvc1:'HEVC (재생 가능)',hev1:'HEVC (재생 가능)'};
+async function vcodec(f){
+  const ps=[f.slice(0,3e6)];if(f.size>6e6)ps.push(f.slice(f.size-3e6));
+  const found=new Set();
+  for(const p of ps){
+    const t=new TextDecoder('latin1').decode(new Uint8Array(await p.arrayBuffer()));
+    for(const k of Object.keys(CB).concat(Object.keys(CG)))if(t.includes(k))found.add(k);
+  }
+  return [...found];
+}
+$('#vfile').addEventListener('change',e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return;
+  if(vurl)URL.revokeObjectURL(vurl);
+  vfile=f;retried=false;vmsg('');
+  vurl=URL.createObjectURL(f);V.src=vurl;stopAt=null;nowI=-1;
+  $('#pl').classList.add('on');document.body.classList.add('vid');upSp();
+  if(!cues.length)toast('영상을 불러왔어요. 자막 파일도 열어주세요');else toast('영상을 불러왔어요');
+});
+function closeVid(){
+  vfile=null;vmsg('');V.pause();if(vurl)URL.revokeObjectURL(vurl);vurl=null;V.removeAttribute('src');V.load();
+  $('#pl').classList.remove('on');document.body.classList.remove('vid');
+  const o=main.children[nowI];if(o)o.classList.remove('now');nowI=-1;$('#cap').textContent='';upSp();
+}
+function setNow(i,k){
+  const v=Math.round(V.currentTime*1000);snap();cues[i][k]=v;
+  const inp=main.children[i].querySelector(k==='s'?'.tm.s':'.tm.e');inp.value=fmt(v);inp.classList.remove('bad');
+  check(i-1,i+1);persist();toast((k==='s'?'시작':'끝')+' = '+fmt(v));
+}
+function addAtNow(){
+  V.pause();const t=Math.round(V.currentTime*1000);snap();
+  let at=cues.findIndex(c=>c.s>t);if(at<0)at=cues.length;
+  cues.splice(at,0,{s:t,e:t+2000,t:''});render();persist();
+  const ta=main.querySelectorAll('textarea')[at];ta.focus();main.children[at].scrollIntoView({block:'start'});
+}
+$('#pc').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;const v=b.dataset.v,seek=d=>{V.currentTime=Math.max(0,V.currentTime+d)};
+  if(v==='b1')seek(-1);else if(v==='f1')seek(1);else if(v==='b2')seek(-.1);else if(v==='f2')seek(.1);
+  else if(v==='spd'){ri=(ri+1)%RATES.length;V.playbackRate=RATES[ri];b.textContent='속도 '+RATES[ri]+'x'}
+  else if(v==='add')addAtNow();
+  else if(v==='fol'){follow=!follow;b.classList.toggle('on',follow)}
+  else if(v==='x')closeVid();
+});
+
+/* ---------- 한국어 맞춤법 (규칙 기반, 오프라인) ---------- */
+const L=c=>{const k=c.charCodeAt(0)-44032;return k>=0&&k<11172&&k%28===8};
+let FIND=[];const ign=new Set();
+const S='맞춤법',T='띄어쓰기';
+const SP=[
+[/몇일/g,'며칠',S],[/어의없/g,'어이없',S],[/금새/g,'금세',S],[/희안/g,'희한',S],[/역활/g,'역할',S],
+[/설겆이/g,'설거지',S],[/오랫만/g,'오랜만',S],[/일일히/g,'일일이',S],[/곰곰히/g,'곰곰이',S],[/깨끗히/g,'깨끗이',S],
+[/어떻해/g,'어떡해',S],[/어떡게/g,'어떻게',S],[/됬/g,'됐',S],[/뵈요/g,'봬요',S],[/왠만/g,'웬만',S],
+[/웬지/g,'왠지',S],[/왠일/g,'웬일',S],[/바램/g,'바람',S],[/그런데로/g,'그런대로',S],[/설레임/g,'설렘',S],
+[/눈쌀/g,'눈살',S],[/무릎쓰/g,'무릅쓰',S],[/아니예요/g,'아니에요',S],[/(있|없|했|갔|았|었|겠)슴/g,'$1음',S],
+[/(안\s?)?[되돼]요/g,m=>(m[1]?'안 ':'')+'돼요',S],
+[/(갈|할|올|볼)려고/g,m=>({갈:'가',할:'하',올:'오',볼:'보'})[m[1]]+'려고',S],
+[/([가-힣])께(요|\s|$|[.,!?~])/g,m=>L(m[1])?m[1]+'게'+m[2]:m[0],S],
+[/([가-힣])(꺼|껀)/g,m=>L(m[1])?m[1]+' '+(m[2]==='꺼'?'거':'건'):m[0],T],
+[/([가-힣])(\s?)수(가|는|도)?(\s?)(있|없)/g,m=>(L(m[1])&&!(m[2]&&m[4]))?m[1]+' 수'+(m[3]||'')+' '+m[5]:m[0],T],
+[/([가-힣])것([이은을도])/g,m=>L(m[1])?m[1]+' 것'+m[2]:m[0],T],
+[/것같/g,'것 같',T],[/뿐만아니라/g,'뿐만 아니라',T],[/수밖에(없|있)/g,'수밖에 $1',T],[/게되/g,'게 되',T],[/않해/g,'안 해',T]
+];
+function scan(){
+  const out=[];
+  cues.forEach((c,ci)=>SP.forEach(([re,to,k])=>{
+    re.lastIndex=0;let m;
+    while((m=re.exec(c.t))){
+      if(!m[0].length){re.lastIndex++;continue}
+      const t=typeof to==='function'?to(m):m[0].replace(new RegExp(re.source),to);
+      if(t!==m[0]&&!ign.has(ci+'|'+m[0]))out.push({ci,idx:m.index,from:m[0],to:t,k});
+    }
+  }));
+  return out;
+}
+function applyF(f){const c=cues[f.ci];if(c&&c.t.substr(f.idx,f.from.length)===f.from){c.t=c.t.slice(0,f.idx)+f.to+c.t.slice(f.idx+f.from.length);return true}return false}
+function openSpell(){
+  FIND=scan();
+  const note='<p>자주 틀리는 표현 위주로 찾는 간이 검사예요. 문맥까지 보는 정밀 검사는 아니니, 적용 전에 확인하세요.</p>';
+  if(!FIND.length){show('<h2>맞춤법 검사 (불안정함)</h2>'+note+'<p><b>고칠 곳을 찾지 못했어요.</b></p><div class="btns"><button data-m="cancel">닫기</button></div>');return}
+  const items=FIND.map((f,i)=>{
+    const t=cues[f.ci].t,a=t.slice(Math.max(0,f.idx-10),f.idx),z=t.slice(f.idx+f.from.length,f.idx+f.from.length+10);
+    return '<div class="sp"><div class="spt">'+(f.ci+1)+'번 자막 · '+f.k+'</div><div><s>'+esc(f.from)+'</s> → <b>'+esc(f.to)+'</b></div>'
+    +'<div class="ctx">…'+esc(a)+'<mark>'+esc(f.from)+'</mark>'+esc(z)+'…</div>'
+    +'<div class="btns"><button data-m="spIgn" data-k="'+i+'">무시</button><button class="pri" data-m="spApp" data-k="'+i+'">적용</button></div></div>';
+  }).join('');
+  show('<h2>맞춤법 검사 (불안정함) · '+FIND.length+'곳</h2>'+note+items+'<div class="btns" style="margin-top:12px"><button data-m="cancel">닫기</button><button class="pri" data-m="spAll">모두 적용</button></div>');
+}
+
+/* ---------- 파일 열기 / 저장 ---------- */
+$('#file').addEventListener('change',async e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return;
+  const r=parseSRT(await f.text());
+  if(!r.length){toast('자막을 읽지 못했어요. SRT 파일이 맞는지 확인하세요');return}
+  startWork(r,f.name);toast(r.length+'개 자막을 불러왔어요');window.scrollTo(0,0);
+});
+$('#save').onclick=async()=>{
+  if(!cues.length){toast('저장할 자막이 없어요');return}
+  if(main.querySelector('.tm.bad')){toast('빨간 시간 칸을 먼저 고쳐주세요');return}
+  const txt=toSRT(),name=fname.replace(/\.[^.]*$/,'')+'.srt';
+  try{
+    const d=await claude.use('downloads');
+    if(d){await d.save({filename:name,data:txt});toast('저장했어요');return}
+  }catch(e){}
+  try{
+    const f=new File([txt],name,{type:'text/plain'});
+    if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f]});return}
+    const u=URL.createObjectURL(new Blob([txt],{type:'text/plain;charset=utf-8'})),a=document.createElement('a');
+    a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);
+    toast('저장했어요');return;
+  }catch(e){if(e&&e.name==='AbortError')return}
+  openOut(txt);
+};
+function openOut(t){show('<h2>저장 / 공유</h2><p>복사해서 메모나 Files 앱에 붙여넣고 이름을 '+esc(fname.replace(/\.[^.]*$/,''))+'.srt 로 저장하세요.</p><textarea id="out" readonly></textarea><div class="btns"><button data-m="cancel">닫기</button><button class="pri" data-m="copyOut">복사</button></div>');$('#out').value=t}
+$('#undo').onclick=undo;
+$('#menu').onclick=openMenu;
+
+/* ---------- 시작 ---------- */
+try{const o=JSON.parse(localStorage.getItem('srt-edit')||'null');if(o&&o.cues&&o.cues.length){const w=readWorks();w.unshift({id:'w'+Date.now().toString(36),name:o.fname||fname,cues:o.cues,t:Date.now()});writeWorks(w.slice(0,8))}localStorage.removeItem('srt-edit')}catch(e){}
+{const w=readWorks()[0];if(w&&w.cues&&w.cues.length){curId=w.id;cues=w.cues;fname=w.name}}
+render();
+</script>
+</body>
+</html>
